@@ -58,6 +58,12 @@ class BaseModuleService:
         rows = store.rows(self.MODULE)
         entry = {"id": max((int(row.get("id", 0)) for row in rows), default=0) + 1}
         entry.update({field: values.get(field) for field in self.LIST_FIELDS})
+        # 保留跨模块引用与流程扩展字段（如 apprentice_id、考核场次、score_version 等），
+        # 这些字段不属于展示列但领域服务与下游处理依赖它们。
+        reserved = {"id", "status", "pending", "abnormal"}
+        for key, value in values.items():
+            if key not in entry and key not in reserved:
+                entry[key] = value
         entry["status"] = self.STATUS_ORDER[0]
         entry["pending"] = True
         entry["abnormal"] = False

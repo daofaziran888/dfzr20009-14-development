@@ -11,6 +11,8 @@
       <span class="cross-nav-label">关联模块：</span>
       <RouterLink v-for="cm in crossModules" :key="cm.key" :to="`/${cm.key}`" class="cross-nav-link">{{ cm.label }}</RouterLink>
     </div>
+    <AssessmentBatchPanel v-if="props.moduleKey === 'assessment'" @changed="reload" />
+    <AdvancementPanel v-if="props.moduleKey === 'apprentice'" @changed="reload" />
     <div class="stat-row">
       <article v-for="item in stats" :key="item.label" class="stat-card">
         <span class="stat-label">{{ item.label }}</span><strong class="stat-value">{{ item.value }}</strong>
@@ -42,6 +44,8 @@
           </td>
           <td class="row-actions">
             <button v-for="action in meta.actions" :key="action" class="link" type="button" :data-testid="`action-${row.id}-${action}`" @click="runAction(action, row)">{{ action }}</button>
+            <button v-if="props.moduleKey === 'assessment' && row.status !== '已撤回'" class="link" type="button"
+              :data-testid="`correct-${row.id}`" @click="correctScore(row)">更正评分</button>
           </td>
         </tr>
         <tr v-if="!rows.length"><td :colspan="meta.fields.length + (linkedStatusCol ? 3 : 2)" class="empty-state">暂无{{ meta.name }}数据，可先登记{{ meta.entity }}</td></tr>
@@ -73,24 +77,34 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
-import { createEntry, downloadEntries, listEntries, moduleMeta, runAction as applyAction } from '@/api/backend-service'
+import {
+  correctAssessmentScore,
+  createEntry,
+  downloadEntries,
+  listEntries,
+  moduleMeta,
+  runAction as applyAction,
+} from '@/api/backend-service'
 import type { EntryRow } from '@/data/types'
+import AssessmentBatchPanel from './AssessmentBatchPanel.vue'
+import AdvancementPanel from './AdvancementPanel.vue'
 const CROSS_REF_MAP: Record<string, { field: string; idField: string; targetModule: string }[]> = {
   workshop:[],lineage:[{field:'师承关系',idField:'workshop_id',targetModule:'workshop'}],technique:[],
   apprentice:[{field:'指导师傅',idField:'lineage_id',targetModule:'lineage'},{field:'所学技艺',idField:'technique_id',targetModule:'technique'}],
   artifact:[{field:'所用技法',idField:'technique_id',targetModule:'technique'}],exhibition:[{field:'参展作品',idField:'artifact_id',targetModule:'artifact'}],
   review:[{field:'技艺类别',idField:'apprentice_id',targetModule:'apprentice'}],funding:[],training:[{field:'课程名称',idField:'funding_id',targetModule:'funding'}],
-  assessment:[{field:'参评学员',idField:'apprentice_id',targetModule:'apprentice'}],media:[],archive:[],exchange:[],comparison:[],
+  assessment:[{field:'参评学员',idField:'apprentice_id',targetModule:'apprentice'}],assessment_batch:[],media:[],archive:[],exchange:[],comparison:[],
   material:[],tool_maintenance:[],publish:[{field:'成果类型',idField:'artifact_id',targetModule:'artifact'}],community:[],
 }
 const CROSS_MODULE_LINKS: Record<string, { key: string; label: string }[]> = {
   workshop:[{key:'lineage',label:'谱系脉络'}],lineage:[{key:'workshop',label:'工坊名录'},{key:'apprentice',label:'授徒记录'}],
   technique:[{key:'artifact',label:'作品收录'},{key:'apprentice',label:'授徒记录'}],
-  apprentice:[{key:'lineage',label:'谱系脉络'},{key:'technique',label:'技艺步骤'},{key:'assessment',label:'考核评估'},{key:'review',label:'评级申报'}],
+  apprentice:[{key:'lineage',label:'谱系脉络'},{key:'technique',label:'技艺步骤'},{key:'assessment',label:'考核评估'},{key:'assessment_batch',label:'考评批次'},{key:'review',label:'评级申报'}],
   artifact:[{key:'technique',label:'技艺步骤'},{key:'exhibition',label:'展览排期'},{key:'publish',label:'成果发布'}],
   exhibition:[{key:'artifact',label:'作品收录'}],review:[{key:'apprentice',label:'授徒记录'},{key:'assessment',label:'考核评估'}],
   funding:[{key:'training',label:'培训课程'}],training:[{key:'funding',label:'传承经费'}],
-  assessment:[{key:'apprentice',label:'授徒记录'},{key:'review',label:'评级申报'}],
+  assessment:[{key:'apprentice',label:'授徒记录'},{key:'assessment_batch',label:'考评批次'},{key:'review',label:'评级申报'}],
+  assessment_batch:[{key:'assessment',label:'考核评估'},{key:'apprentice',label:'授徒记录'}],
   media:[],archive:[],exchange:[],comparison:[],material:[{key:'tool_maintenance',label:'工具养护'}],
   tool_maintenance:[{key:'material',label:'原料采购'}],publish:[{key:'artifact',label:'作品收录'}],community:[],
 }
@@ -139,6 +153,20 @@ async function exportRows() { errorMessage.value = ''; try { await downloadEntri
 function openCreate() { createValues.value = Object.fromEntries(meta.fields.map((field) => [field, ''])); errorMessage.value = ''; showCreate.value = true }
 async function submitCreate() { creating.value = true; errorMessage.value = ''; try { const result = await createEntry(meta.key, createValues.value); if (!result.ok) throw new Error(result.message); showCreate.value = false; await reload() } catch (error) { errorMessage.value = error instanceof Error ? error.message : '登记失败' } finally { creating.value = false } }
 async function runAction(action: string, row: EntryRow) { errorMessage.value = ''; try { const result = await applyAction(meta.key, Number(row.id), action); if (!result.ok) throw new Error(result.message); await reload() } catch (error) { errorMessage.value = error instanceof Error ? error.message : '操作失败' } }
+async function correctScore(row: EntryRow) {
+  errorMessage.value = ''
+  const input = window.prompt(`为考核记录 ${row.id}（${row['参评学员']}）录入更正后的分数；送审原分会自动留痕`, String(row['送审原分'] ?? ''))
+  if (input === null) return
+  const score = Number(input)
+  if (!Number.isFinite(score)) { errorMessage.value = '更正分数必须是数字'; return }
+  try {
+    const result = await correctAssessmentScore(Number(row.id), score, '前端批量更正')
+    if (!result.ok) throw new Error(result.message)
+    await reload()
+  } catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : '评分更正失败'
+  }
+}
 let requestNumber = 0
 async function reload() {
   const current = ++requestNumber; errorMessage.value = ''

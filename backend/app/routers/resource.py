@@ -94,5 +94,13 @@ def create_entry(module: str, payload: EntryPayload) -> ActionResult:
 @router.post("/{module}/{entry_id}/actions", response_model=ActionResult)
 def run_action(module: str, entry_id: int, payload: ActionPayload) -> ActionResult:
     service = require_service(module)
+    # 考核确认支持携带评分版本：版本过期的旧在途确认直接判定冲突，不产生确认结果。
+    if module == "assessment" and payload.action.strip() == "确认考评" and payload.expected_version is not None:
+        from app.store import store
+        with store.edit("assessment"):
+            entry, message, _state = service.confirm_assessment(
+                entry_id, expected_version=payload.expected_version
+            )
+        return ActionResult(ok=entry is not None, message=message, entry=entry)
     entry, message = service.run_action(entry_id, payload.action.strip())
     return ActionResult(ok=entry is not None, message=message, entry=entry)

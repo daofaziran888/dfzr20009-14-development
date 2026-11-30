@@ -156,6 +156,22 @@ SEED_ROWS: dict[str, list[dict[str, Any]]] = {
             "生效版本": "v1.0", "备注说明": "闽漆新学徒",
             "lineage_id": 5, "technique_id": 5,
         },
+        {
+            "id": 6, "status": "已确认", "pending": False, "abnormal": False,
+            "学员姓名": "周木甲", "入门时间": "2022-09-01",
+            "所学技艺": "木雕圆雕", "指导师傅": "鲁大师",
+            "登记编号": "APPR-0006", "负责人": "鲁大师",
+            "生效版本": "v1.0", "备注说明": "木雕考核WOOD-2026-01学员甲",
+            "lineage_id": 4, "technique_id": 1, "进阶状态": "",
+        },
+        {
+            "id": 7, "status": "已确认", "pending": False, "abnormal": False,
+            "学员姓名": "周木乙", "入门时间": "2023-03-12",
+            "所学技艺": "木雕圆雕", "指导师傅": "鲁大师",
+            "登记编号": "APPR-0007", "负责人": "鲁大师",
+            "生效版本": "v1.0", "备注说明": "木雕考核WOOD-2026-01学员乙",
+            "lineage_id": 4, "technique_id": 1, "进阶状态": "",
+        },
     ],
     "artifact": [
         {
@@ -375,6 +391,7 @@ SEED_ROWS: dict[str, list[dict[str, Any]]] = {
             "登记编号": "ASSE-0001", "负责人": "李宗仁",
             "生效版本": "v1.0", "备注说明": "学徒APPR-0001考核通过",
             "apprentice_id": 1, "result": "pass",
+            "考核场次": "", "送审原分": 92, "确认分数": 92, "score_version": 1,
         },
         {
             "id": 2, "status": "已确认", "pending": False, "abnormal": False,
@@ -383,6 +400,7 @@ SEED_ROWS: dict[str, list[dict[str, Any]]] = {
             "登记编号": "ASSE-0002", "负责人": "张绣娘",
             "生效版本": "v1.0", "备注说明": "学徒APPR-0002考核通过",
             "apprentice_id": 2, "result": "pass",
+            "考核场次": "", "送审原分": 85, "确认分数": 85, "score_version": 1,
         },
         {
             "id": 3, "status": "已确认", "pending": False, "abnormal": False,
@@ -392,6 +410,7 @@ SEED_ROWS: dict[str, list[dict[str, Any]]] = {
             "负责人": "赵陶人", "生效版本": "v1.0",
             "备注说明": "学徒APPR-0003考核通过",
             "apprentice_id": 3, "result": "pass",
+            "考核场次": "", "送审原分": 72, "确认分数": 72, "score_version": 1,
         },
         {
             "id": 4, "status": "待确认", "pending": True, "abnormal": False,
@@ -400,6 +419,7 @@ SEED_ROWS: dict[str, list[dict[str, Any]]] = {
             "登记编号": "ASSE-0004", "负责人": "李宗仁",
             "生效版本": "v1.0", "备注说明": "学徒APPR-0004考核未通过",
             "apprentice_id": 4, "result": "fail",
+            "考核场次": "", "送审原分": 55, "确认分数": None, "score_version": 1,
         },
         {
             "id": 5, "status": "草稿", "pending": True, "abnormal": False,
@@ -408,8 +428,28 @@ SEED_ROWS: dict[str, list[dict[str, Any]]] = {
             "登记编号": "ASSE-0005", "负责人": "林漆匠",
             "生效版本": "v1.0", "备注说明": "学徒APPR-0005待考核",
             "apprentice_id": 5, "result": "pending",
+            "考核场次": "", "送审原分": None, "确认分数": None, "score_version": 1,
+        },
+        {
+            "id": 6, "status": "已确认", "pending": False, "abnormal": False,
+            "考核项目": "木雕进阶考核", "参评学员": "周木甲",
+            "评分结果": "优秀(93分)", "考评日期": "2026-03-08",
+            "登记编号": "ASSE-0006", "负责人": "鲁大师",
+            "生效版本": "v1.0", "备注说明": "WOOD-2026-01场次，甲的考评已确认",
+            "apprentice_id": 6, "result": "pass",
+            "考核场次": "WOOD-2026-01", "送审原分": 93, "确认分数": 93, "score_version": 1,
+        },
+        {
+            "id": 7, "status": "待确认", "pending": True, "abnormal": False,
+            "考核项目": "木雕进阶考核", "参评学员": "周木乙",
+            "评分结果": "良好(81分)", "考评日期": "2026-03-08",
+            "登记编号": "ASSE-0007", "负责人": "鲁大师",
+            "生效版本": "v1.0", "备注说明": "WOOD-2026-01场次，监考席已受理81分，待确认",
+            "apprentice_id": 7, "result": "pending",
+            "考核场次": "WOOD-2026-01", "送审原分": 81, "确认分数": None, "score_version": 1,
         },
     ],
+    "assessment_batch": [],
     "media": [
         {
             "id": 1, "status": "已确认", "pending": False, "abnormal": False,

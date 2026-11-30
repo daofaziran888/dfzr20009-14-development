@@ -12,6 +12,7 @@ from app.services.review import ReviewService
 from app.services.funding import FundingService
 from app.services.training import TrainingService
 from app.services.assessment import AssessmentService
+from app.services.assessment_batch import AssessmentBatchService
 from app.services.media import MediaService
 from app.services.archive import ArchiveService
 from app.services.exchange import ExchangeService
@@ -32,6 +33,7 @@ SERVICES: dict[str, BaseModuleService] = {
     "funding": FundingService(),
     "training": TrainingService(),
     "assessment": AssessmentService(),
+    "assessment_batch": AssessmentBatchService(),
     "media": MediaService(),
     "archive": ArchiveService(),
     "exchange": ExchangeService(),

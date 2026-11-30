@@ -38,12 +38,95 @@ export async function runAction(
   key: string,
   id: number,
   action: string,
+  expectedVersion?: number,
 ): Promise<ActionResult> {
   const response = await request(`/api/${key}/${id}/actions`, {
     method: 'POST',
-    body: JSON.stringify({ action }),
+    body: JSON.stringify(
+      expectedVersion === undefined ? { action } : { action, expected_version: expectedVersion },
+    ),
   })
   return await response.json()
+}
+
+// ---------------- 考评批次：多选同场学员、一次提交、逐条回执 ----------------
+
+export type BatchReceipt = {
+  assessment_id: number
+  apprentice_id: number | null
+  参评学员: string
+  考核场次: string
+  receipt_state: string
+  送审原分: number | null
+  确认分数: number | null
+  score_version: number
+  message: string
+  回执时间?: string
+  attempts?: BatchReceipt[]
+}
+
+export type BatchResult = {
+  ok: boolean
+  message: string
+  batch: EntryRow | null
+  receipts: BatchReceipt[]
+}
+
+export async function openAssessmentBatch(
+  values: Record<string, string>,
+  assessmentIds: number[],
+): Promise<BatchResult> {
+  const response = await request('/api/assessment/batches', {
+    method: 'POST',
+    body: JSON.stringify({ values, assessment_ids: assessmentIds }),
+  })
+  return await response.json()
+}
+
+export async function getBatchReceipts(batchId: number): Promise<{
+  ok: boolean
+  batch_id: number
+  batch_status: string
+  receipts: BatchReceipt[]
+}> {
+  return await (await request(`/api/assessment/batches/${batchId}/receipts`)).json()
+}
+
+export async function submitAssessmentBatch(
+  batchId: number,
+  selections: { assessment_id: number; expected_version?: number | null }[],
+  mode: 'submit' | 'retry' = 'submit',
+): Promise<BatchResult> {
+  const response = await request(`/api/assessment/batches/${batchId}/${mode}`, {
+    method: 'POST',
+    body: JSON.stringify({ selections }),
+  })
+  return await response.json()
+}
+
+export async function correctAssessmentScore(
+  assessmentId: number,
+  newScore: number,
+  reason = '',
+): Promise<ActionResult> {
+  const response = await request(`/api/assessment/${assessmentId}/correction`, {
+    method: 'POST',
+    body: JSON.stringify({ new_score: newScore, reason }),
+  })
+  return await response.json()
+}
+
+export type AdvancementEligibility = {
+  ok: boolean
+  eligible: boolean
+  message: string
+  basis: (EntryRow & { 确认分数: number | null; 考核场次: string }) | null
+}
+
+export async function getAdvancementEligibility(apprenticeId: number): Promise<AdvancementEligibility> {
+  return await (
+    await request(`/api/apprentice/${apprenticeId}/advancement-eligibility`)
+  ).json()
 }
 
 export async function downloadEntries(

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.services.assessment import ADVANCE_SCORE_THRESHOLD
 from app.services.base import BaseModuleService
 from app.store import store
 
@@ -12,10 +13,10 @@ class ApprenticeService(BaseModuleService):
     ENTITY = "授徒档案"
     OPERATION_TERM = "登记学徒"
     ACTION_HOLD = None
-    LIST_FIELDS = ["学员姓名", "入门时间", "所学技艺", "指导师傅", "登记编号", "负责人", "生效版本", "备注说明"]
+    LIST_FIELDS = ["学员姓名", "入门时间", "所学技艺", "指导师傅", "登记编号", "负责人", "生效版本", "备注说明", "进阶状态"]
     REQUIRED_FIELDS = ["学员姓名", "入门时间", "所学技艺"]
     STATUS_ORDER = ["草稿", "待确认", "已确认", "已撤回"]
-    ACTION_RULES = {"登记学徒": "已确认", "提交确认": "待确认", "撤回记录": "已撤回"}
+    ACTION_RULES = {"登记学徒": "已确认", "提交确认": "待确认", "撤回记录": "已撤回", "确认进阶指导": "已确认"}
     NEGATIVE_ACTIONS = ["撤回记录"]
 
     def _create_entry(self, values: dict[str, Any]) -> tuple[dict[str, Any] | None, list[str]]:
@@ -42,6 +43,9 @@ class ApprenticeService(BaseModuleService):
         return super()._create_entry(values)
 
     def run_action(self, entry_id: int, action: str) -> tuple[dict[str, Any] | None, str]:
+        if action == "确认进阶指导":
+            with store.edit(self.MODULE):
+                return self._confirm_advancement(entry_id)
         with store.edit(self.MODULE):
             result = self._run_action(entry_id, action)
             if result[0] is None:
@@ -63,6 +67,74 @@ class ApprenticeService(BaseModuleService):
                         rev["pending"] = False
                         rev["abnormal"] = True
         return result
+
+    def _confirm_advancement(self, entry_id: int) -> tuple[dict[str, Any] | None, str]:
+        """老师依据批量学员考评回执确认进阶；只承认已确认且达线的考评。"""
+        apprentice = store.find(self.MODULE, entry_id)
+        if apprentice is None:
+            return None, f"{self.ENTITY} {entry_id} 不存在或已归档"
+        if apprentice.get("status") != "已确认":
+            return None, f"学徒 {apprentice.get('学员姓名', '')} 状态为 {apprentice.get('status', '')}，须先确认学徒档案"
+
+        eligibility = self.advancement_eligibility(entry_id)
+        if not eligibility["eligible"]:
+            return None, eligibility["message"]
+
+        basis = eligibility["basis"]
+        apprentice["进阶状态"] = (
+            f"已确认进阶（依据场次 {basis.get('考核场次') or '—'}，实际采用 {basis['确认分数']} 分）"
+        )
+        apprentice.setdefault("进阶依据", []).append({
+            "assessment_id": basis["id"],
+            "考核场次": basis.get("考核场次", ""),
+            "送审原分": basis.get("送审原分"),
+            "确认分数": basis.get("确认分数"),
+            "score_version": basis.get("score_version"),
+        })
+        return apprentice, (
+            f"学徒 {apprentice['学员姓名']} 准予进入下一阶段："
+            f"依据 {basis.get('考核场次') or '原考评场次'} 已确认考评，实际采用 {basis['确认分数']} 分"
+        )
+
+    def advancement_eligibility(self, entry_id: int) -> dict[str, Any]:
+        """核对学徒能否进入下一阶段；待确认评分不参与，返回实际被采用的分数。"""
+        apprentice = store.find(self.MODULE, entry_id)
+        if apprentice is None:
+            return {"eligible": False, "message": f"{self.ENTITY} {entry_id} 不存在或已归档", "basis": None}
+        name = apprentice.get("学员姓名", "")
+
+        from app.services.assessment import AssessmentService
+        confirmed = AssessmentService().confirmed_results(entry_id)
+        if not confirmed:
+            return {
+                "eligible": False,
+                "message": (
+                    f"学徒 {name} 没有可用于后续授徒处理的已确认考评结果，"
+                    "待确认评分不计入；请补录后在原考评场次续办有效确认"
+                ),
+                "basis": None,
+            }
+        # 进阶依据取已确认考评中的最高分；待确认评分不在 confirmed 内。
+        basis = max(confirmed, key=lambda row: row.get("确认分数") or -1)
+        adopted = basis.get("确认分数")
+        if adopted is None or adopted < ADVANCE_SCORE_THRESHOLD:
+            return {
+                "eligible": False,
+                "message": (
+                    f"学徒 {name} 最近已确认考评实际采用 {adopted} 分，"
+                    f"未达下一阶段 {ADVANCE_SCORE_THRESHOLD} 分线；"
+                    f"请在原考评场次 {basis.get('考核场次') or ''} 补办有效确认后续办"
+                ),
+                "basis": basis,
+            }
+        return {
+            "eligible": True,
+            "message": (
+                f"学徒 {name} 已确认考评实际采用 {adopted} 分，"
+                f"达到 {ADVANCE_SCORE_THRESHOLD} 分线，可进入下一阶段"
+            ),
+            "basis": basis,
+        }
 
     def get_assessment_records(self, entry_id: int) -> list[dict[str, Any]]:
         """获取学徒的所有考核记录，供评级申报使用。"""

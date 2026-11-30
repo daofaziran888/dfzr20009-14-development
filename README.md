@@ -11,7 +11,7 @@
 .
 ├── frontend/                 Vue 3 + Vite + TypeScript 前端
 │   ├── src/views/WorkbenchView.vue|tsx  全部模块共享工作台
-│   ├── src/data/modules.ts              18个业务模块配置
+│   ├── src/data/modules.ts              19个业务模块配置
 │   ├── src/api/              统一请求封装
 │   └── vite.config.ts        dev server 配置（open: false）
 ├── backend/                  FastAPI（Python） 后端
@@ -59,7 +59,8 @@ npm run dev
 | 评级申报 | `review` | 申报材料 | 申报级别、技艺类别、推荐单位 |
 | 传承经费 | `funding` | 经费记录 | 拨款来源、金额、用途说明 |
 | 培训课程 | `training` | 课程 | 课程名称、授课师傅、学时安排 |
-| 考核评估 | `assessment` | 考核记录 | 考核项目、参评学员、评分结果 |
+| 考核评估 | `assessment` | 考核记录 | 考核项目、参评学员、评分结果、考核场次、送审原分、确认分数 |
+| 考评批次 | `assessment_batch` | 考评批次/学员回执 | 考核场次、批次编号、逐条学员考评回执 |
 | 媒体报道 | `media` | 报道记录 | 媒体名称、报道标题、发布时间 |
 | 档案归档 | `archive` | 档案 | 档案分类、存放位置、密级标识 |
 | 交流访问 | `exchange` | 交流记录 | 来访单位、交流主题、接待日期 |
@@ -75,3 +76,22 @@ npm run dev
 - 各模块的校验和状态流转位于对应的服务文件中。
 - 列表接口统一返回 `{ items, total, page, size }`，动作接口统一返回 `{ ok, message }`。
 - 状态流转只允许在 `app/services` 里改，路由层不做业务判断。
+
+## 考评批量确认与进阶指导
+
+同一场考核可多选学员一次提交，并逐条核对学员考评回执；流程路由在
+`app/routers/assessment_flow.py`，领域逻辑在 `assessment_batch` 与 `assessment` 服务。
+
+- `POST /api/assessment/batches`：按「考核场次」勾选多名同场学员开启批次，
+  开启时快照各学员的评分版本 `score_version`，已确认学员随批附回执。
+- `POST /api/assessment/batches/{id}/submit`、`/retry`：一次提交、逐条回执
+  （`confirmed` / `already_confirmed` / `conflict`）。重试只接着处理未办结学员，
+  已确认结果幂等跳过、不重复生效，全部办结后批次置「已办结」。
+- `POST /api/assessment/{id}/correction`：更正评分，保留送审原分并抬升版本；
+  携带旧版本的在途确认回执为 `conflict`。已确认记录被更正时先留痕再重新打开，
+  新评分重新确认前「确认分数」为空，绝不静默覆盖已确认结果。
+- `GET /api/apprentice/{id}/advancement-eligibility` 与动作「确认进阶指导」：
+  只承认**已确认**且达到 90 分线的考评（`ADVANCE_SCORE_THRESHOLD`），
+  返回实际被采用的分数与依据场次；待确认/撤回评分不计入，未达标学员补录后
+  可在原考评场次续办。
+

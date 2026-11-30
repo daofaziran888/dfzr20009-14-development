@@ -14,6 +14,8 @@ class Store:
     def __init__(self):
         self.path = Path(os.environ.get("WORKBENCH_DB", "runtime/workbench.sqlite3"))
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        # 每次初始化（含测试切换数据库）使用全新的事务栈 ContextVar，
+        # 彻底切断旧连接/旧上下文残留，避免后续读写落在已关闭的连接上。
         self.active = ContextVar("workbench_transaction", default=None)
         with closing(self.connect()) as db, db:
             db.execute(
@@ -32,10 +34,33 @@ class Store:
 
     @contextmanager
     def edit(self, module):
+        # 事务栈：同一模块的嵌套编辑复用同一帧的记录引用；跨模块嵌套压入新帧，
+        # 帧退出时在同一连接上立即回写该模块，最终由最外层事务统一 COMMIT。
+        # 这样既保留逐条落账语义，也避免内层修改落在副本上丢失。
+        stack = self.active.get()
+        if stack:
+            db = stack[0][0]
+            frame = next((frame for frame in stack if frame[1] == module), None)
+            if frame is not None:
+                # 同模块嵌套：直接复用外层记录，不重复读取。
+                yield frame[2]
+                return
+            records = self.read(db, module)
+            nested = (db, module, records)
+            stack.append(nested)
+            try:
+                yield records
+                db.execute(
+                    "UPDATE modules SET records=? WHERE name=?",
+                    (json.dumps(records, ensure_ascii=False), module),
+                )
+            finally:
+                stack.pop()
+            return
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
             records = self.read(db, module)
-            token = self.active.set((db, module, records))
+            token = self.active.set([(db, module, records)])
             try:
                 yield
                 db.execute(
@@ -56,10 +81,13 @@ class Store:
         return sorted(SEED_ROWS)
 
     def rows(self, module):
-        active = self.active.get()
-        if active:
-            db, current, records = active
-            return records if module == current else self.read(db, module)
+        stack = self.active.get()
+        if stack:
+            db = stack[0][0]
+            frame = next((frame for frame in stack if frame[1] == module), None)
+            if frame is not None:
+                return frame[2]
+            return self.read(db, module)
         with closing(self.connect()) as db:
             return self.read(db, module)
 
